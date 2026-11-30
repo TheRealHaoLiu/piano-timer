@@ -1,6 +1,6 @@
 import { createPracticeAudio } from './audio.mjs?v=4';
 import { createScreenKeeper } from './screen.mjs';
-import { createTimer } from './timer.mjs?v=2';
+import { createTimer } from './timer.mjs?v=5';
 
 const byId = (id) => document.getElementById(id);
 const defaults = { duration: 15, quiet: 10, penalty: 30, sensitivity: 55, tempo: 80, beats: 4 };
@@ -138,10 +138,10 @@ function drawTimer(now) {
     title = 'Waiting for the microphone';
     hint = 'Allow microphone access to begin.';
   } else if (state === 'running') {
-    if (view.playing) {
+    if (view.recentlyPlaying) {
       status = 'playing';
       title = 'Playing detected';
-      hint = 'Practice time is counting down.';
+      hint = 'Practice time counts while you play.';
     } else if (view.penalized) {
       status = 'penalty';
       title = `+${penalty} seconds added`;

@@ -1,4 +1,5 @@
 const NOTE_GAP_MS = 180;
+const PLAYING_STATUS_MS = 1500;
 const QUIET_GRACE_MS = 5000;
 
 export function createTimer(durationSeconds, quietSeconds, penaltySeconds) {
@@ -49,7 +50,7 @@ export function createTimer(durationSeconds, quietSeconds, penaltySeconds) {
         remaining,
         added,
         hasPlayed,
-        playing: state === 'running' && hasPlayed && sincePlaying < NOTE_GAP_MS,
+        recentlyPlaying: state === 'running' && hasPlayed && sincePlaying < PLAYING_STATUS_MS,
         penalized,
         quietRemaining: state === 'running' && !penalized && sincePlaying >= QUIET_GRACE_MS
           ? Math.max(0, penaltyAfter - sincePlaying) : 0,

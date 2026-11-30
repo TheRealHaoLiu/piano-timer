@@ -17,10 +17,15 @@ test('practice time holds during the grace period and the warning countdown', ()
   timer.start();
   for (let at = 1000; at <= 3000; at += 100) timer.tick(at, true);
   assert.equal(timer.view(3000).remaining, 118000);
-  assert.equal(timer.view(3000).playing, true);
+  assert.equal(timer.view(3000).recentlyPlaying, true);
+
+  timer.tick(4499, false);
+  assert.equal(timer.view(4499).recentlyPlaying, true);
+  assert.equal(timer.view(4499).remaining, 118000);
+  timer.tick(4500, false);
+  assert.equal(timer.view(4500).recentlyPlaying, false);
 
   timer.tick(7999, false);
-  assert.equal(timer.view(7999).playing, false);
   assert.equal(timer.view(7999).quietRemaining, 0);
   assert.equal(timer.view(7999).remaining, 118000);
 
