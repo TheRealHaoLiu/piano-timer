@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f3">
+  <meta name="description" content="A piano practice timer with a metronome and a quiet-time countdown.">
+  <title>Piano Timer</title>
+  <link rel="icon" href="./favicon.png" type="image/png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main class="room">
+    <header class="room-header">
+      <div class="brand">
+        <span class="piano-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h1>Piano Timer</h1>
+      </div>
+      <p class="privacy">Mic audio stays on this device</p>
+    </header>
+
+    <div class="practice-grid">
+      <section class="card timer-card" aria-labelledby="timer-heading">
+        <div class="card-header">
+          <h2 id="timer-heading">Practice timer</h2>
+          <span class="session-state" id="session-state" role="status">Ready</span>
+        </div>
+
+        <div class="clock">
+          <p id="time-left" role="timer" aria-label="Time remaining">15:00</p>
+          <div class="clock-caption">
+            <span>Time left</span>
+            <span id="added-time" hidden></span>
+          </div>
+          <progress id="progress" value="0" max="1" aria-label="Practice progress"></progress>
+        </div>
+
+        <div class="timer-actions">
+          <button class="button primary" id="timer-action" type="button">
+            <span class="icon play" aria-hidden="true"></span>
+            <span id="timer-action-label">Start practice</span>
+          </button>
+          <button class="button reset" id="reset" type="button" disabled>Reset</button>
+        </div>
+
+        <div class="listening" id="listening" data-state="idle">
+          <span class="sound-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <div class="listening-copy" role="status" aria-atomic="true">
+            <p id="listening-title">Microphone is off</p>
+            <p id="listening-hint">Start practice to turn on listening.</p>
+          </div>
+          <div class="quiet-count" id="quiet-count" hidden role="timer" aria-label="Time until penalty">
+            <span id="quiet-time-left">0:10</span>
+            <span id="quiet-addition">until +30s</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card metronome-card" aria-labelledby="metronome-heading">
+        <div class="card-header">
+          <h2 id="metronome-heading">Metronome</h2>
+          <select id="beats" aria-label="Beats per bar">
+            <option value="2">2 beats</option>
+            <option value="3">3 beats</option>
+            <option value="4" selected>4 beats</option>
+            <option value="6">6 beats</option>
+          </select>
+        </div>
+
+        <div class="tempo">
+          <button class="tempo-step" id="tempo-down" type="button" aria-label="Decrease tempo">−</button>
+          <div class="tempo-number"><output id="bpm" for="tempo">80</output> <span>BPM</span></div>
+          <button class="tempo-step" id="tempo-up" type="button" aria-label="Increase tempo">+</button>
+        </div>
+
+        <div class="tempo-controls">
+          <input id="tempo" class="slider" type="range" min="40" max="220" value="80" aria-label="Metronome tempo in beats per minute">
+          <div class="range-ends" aria-hidden="true"><span>40</span><span>220</span></div>
+        </div>
+        <div class="beats" id="beat-lights" aria-hidden="true"></div>
+        <button class="button metronome-action" id="metronome-action" type="button">
+          <span class="icon play" aria-hidden="true"></span>
+          <span id="metronome-action-label">Play metronome</span>
+        </button>
+        <p id="metronome-error" class="metronome-error" role="status" hidden></p>
+      </section>
+    </div>
+
+    <section class="card settings-card" aria-labelledby="settings-heading">
+      <div class="card-header">
+        <h2 id="settings-heading">Practice settings</h2>
+        <p id="settings-hint" hidden>Reset to change session settings.</p>
+      </div>
+      <div class="settings-grid">
+        <div class="setting">
+          <label for="duration">Practice length</label>
+          <div class="number-field"><input id="duration" type="number" min="1" max="180" value="15" inputmode="numeric" aria-describedby="duration-unit"><span id="duration-unit">min</span></div>
+        </div>
+        <div class="setting">
+          <label for="quiet">Quiet time before penalty</label>
+          <div class="number-field"><input id="quiet" type="number" min="1" max="120" value="10" inputmode="numeric" aria-describedby="quiet-unit"><span id="quiet-unit">sec</span></div>
+        </div>
+        <div class="setting">
+          <label for="penalty">Time added per penalty</label>
+          <div class="number-field"><input id="penalty" type="number" min="1" max="300" value="30" inputmode="numeric" aria-describedby="penalty-unit"><span id="penalty-unit">sec</span></div>
+        </div>
+        <div class="setting sensitivity-control">
+          <label for="sensitivity">Mic sensitivity</label>
+          <input class="slider" id="sensitivity" type="range" min="0" max="100" value="55">
+          <div class="range-ends" aria-hidden="true"><span>Low</span><span>High</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
