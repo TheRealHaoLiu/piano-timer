@@ -1,4 +1,4 @@
-import { createPracticeAudio } from './audio.mjs?v=2';
+import { createPracticeAudio } from './audio.mjs?v=3';
 import { createScreenKeeper } from './screen.mjs';
 import { createTimer } from './timer.mjs?v=2';
 
@@ -197,7 +197,7 @@ function update(now) {
   frame = undefined;
   if (microphone) {
     if (microphone.available()) {
-      const { level, playing } = microphone.sample(Number(inputs.sensitivity.value));
+      const { level, playing } = microphone.sample(now, Number(inputs.sensitivity.value));
       const bars = String(Math.min(4, Math.max(0, Math.ceil((level + 70) / 10))));
       if (soundMark.dataset.level !== bars) soundMark.dataset.level = bars;
       timer.tick(now, playing);

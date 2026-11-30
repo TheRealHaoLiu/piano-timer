@@ -1,3 +1,5 @@
+import { createPlayingDetector } from './detection.mjs';
+
 const NORMAL_CLICK_HZ = 3400;
 const ACCENT_CLICK_HZ = 3900;
 const CLICK_SECONDS = 0.034;
@@ -46,13 +48,14 @@ export function createPracticeAudio() {
         await ready();
         const source = context.createMediaStreamSource(stream);
         const filters = [
-          new BiquadFilterNode(context, { type: 'highpass', frequency: 55 }),
-          new BiquadFilterNode(context, { type: 'lowpass', frequency: 2300 }),
-          new BiquadFilterNode(context, { type: 'notch', frequency: NORMAL_CLICK_HZ, Q: 2 }),
-          new BiquadFilterNode(context, { type: 'notch', frequency: ACCENT_CLICK_HZ, Q: 2 }),
+          new BiquadFilterNode(context, { type: 'highpass', frequency: 42 }),
+          new BiquadFilterNode(context, { type: 'lowpass', frequency: 4600 }),
+          new BiquadFilterNode(context, { type: 'notch', frequency: NORMAL_CLICK_HZ, Q: 7 }),
+          new BiquadFilterNode(context, { type: 'notch', frequency: ACCENT_CLICK_HZ, Q: 7 }),
         ];
         const analyser = context.createAnalyser();
-        analyser.fftSize = 1024;
+        analyser.fftSize = 2 ** Math.round(Math.log2(context.sampleRate * 0.085));
+        analyser.smoothingTimeConstant = 0;
         // Pull the live graph through a silent output on WebKit without mic playback.
         const silentOutput = context.createGain();
         silentOutput.gain.value = 0;
@@ -60,17 +63,21 @@ export function createPracticeAudio() {
         graph.forEach((node, index) => node.connect(graph[index + 1] ?? context.destination));
 
         const samples = new Float32Array(analyser.fftSize);
+        const spectrum = new Float32Array(analyser.frequencyBinCount);
+        const detector = createPlayingDetector(context.sampleRate / analyser.fftSize, spectrum.length);
         const track = stream.getAudioTracks()[0];
 
         return {
           track,
           available: () => track.readyState === 'live' && !track.muted && context.state === 'running',
-          sample(sensitivity) {
+          sample(now, sensitivity) {
             analyser.getFloatTimeDomainData(samples);
             let power = 0;
             for (const sample of samples) power += sample * sample;
             const level = 10 * Math.log10(power / samples.length);
-            return { level, playing: level >= -29 - sensitivity * 0.36 };
+            const loudEnough = level >= -29 - sensitivity * 0.36;
+            if (loudEnough) analyser.getFloatFrequencyData(spectrum);
+            return { level, playing: detector.sample(now, loudEnough ? spectrum : null) };
           },
           close() {
             graph.forEach((node) => node.disconnect());
