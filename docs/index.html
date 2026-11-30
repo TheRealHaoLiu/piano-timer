@@ -7,8 +7,8 @@
   <meta name="description" content="A piano practice timer with a metronome and a quiet-time countdown.">
   <title>Piano Timer</title>
   <link rel="icon" href="./favicon.png" type="image/png">
-  <link rel="stylesheet" href="./style.css?v=2">
-  <script type="module" src="./app.mjs?v=6"></script>
+  <link rel="stylesheet" href="./style.css?v=7">
+  <script type="module" src="./app.mjs?v=7"></script>
 </head>
 <body>
   <main class="room">
@@ -114,6 +114,10 @@
           <input class="slider" id="sensitivity" type="range" min="0" max="100" value="55">
           <div class="range-ends" aria-hidden="true"><span>Low</span><span>High</span></div>
         </div>
+      </div>
+      <div class="background-setting">
+        <label><input type="checkbox" id="background-listening" aria-describedby="background-description"> Keep listening in background</label>
+        <p id="background-description">Keeps the mic on during practice when you switch tabs or apps, if your browser allows it.</p>
       </div>
     </section>
   </main>

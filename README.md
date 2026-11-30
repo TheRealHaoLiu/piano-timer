@@ -6,7 +6,9 @@
 2. Select **Start practice** and allow microphone access.
 3. Play the piano. The timer waits for two distinct notes within about two seconds, counts down while you play, and holds steady when you stop.
 4. After five seconds of silence, the penalty countdown appears. It lasts 10 seconds by default, then adds 30 seconds once per quiet stretch. Play two notes to resume and cancel the warning.
-5. Select **Pause practice** for a penalty-free break. Resuming turns the mic back on and waits for you to start playing. Switching away from the page also pauses practice.
+5. Select **Pause practice** for a penalty-free break. Resuming turns the mic back on and waits for you to start playing.
+
+Turn on **Keep listening in background** in **Practice settings** to keep the mic active during practice when switching tabs or apps. The switch starts off and your browser remembers your choice. Microphone permission is controlled separately by the browser. If iOS or the browser interrupts capture, the timer pauses without adding a penalty and you can resume from the page.
 
 The metronome has its own play button, tempo, and beats per bar. It can run while the practice timer is paused.
 

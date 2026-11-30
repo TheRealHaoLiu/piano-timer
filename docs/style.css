@@ -276,6 +276,10 @@ select { border-radius: 9px; border: 1px solid var(--line); color: var(--ink); p
 .number-field input:disabled { color: var(--muted); }
 .number-field span { color: var(--muted); font-size: .8rem; padding-right: 10px; }
 .sensitivity-control { gap: 0; }
+.background-setting { margin-top: 17px; padding-top: 14px; border-top: 1px solid var(--line); }
+.background-setting label { display: flex; align-items: center; gap: 8px; width: fit-content; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.background-setting input { width: 18px; height: 18px; margin: 0; accent-color: #486945; cursor: pointer; }
+.background-setting p { color: var(--muted); font-size: .77rem; margin: 5px 0 0 26px; }
 
 @media (max-width: 710px) {
   .room { width: min(100% - 32px, 520px); padding: 26px 0 34px; }

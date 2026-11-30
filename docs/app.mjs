@@ -1,4 +1,4 @@
-import { createPracticeAudio } from './audio.mjs?v=6';
+import { createPracticeAudio } from './audio.mjs?v=7';
 import { createScreenKeeper } from './screen.mjs';
 import { createTimer } from './timer.mjs?v=6';
 
@@ -6,7 +6,9 @@ const byId = (id) => document.getElementById(id);
 const defaults = { duration: 15, quiet: 10, penalty: 30, sensitivity: 55, tempo: 80, beats: 4 };
 const inputs = Object.fromEntries(Object.keys(defaults).map((key) => [key, byId(key)]));
 const sessionInputs = [inputs.duration, inputs.quiet, inputs.penalty];
+const backgroundListening = byId('background-listening');
 const storageKey = 'piano-timer.settings';
+const MAX_MIC_GAP_MS = 1000;
 
 function readPreference(key, value) {
   const input = inputs[key];
@@ -17,18 +19,23 @@ function readPreference(key, value) {
   return Math.min(Number(input.max), Math.max(Number(input.min), Math.round(Number(value))));
 }
 
-function loadSettings() {
-  let saved;
+function readSettings() {
   try {
-    saved = JSON.parse(localStorage.getItem(storageKey));
+    return JSON.parse(localStorage.getItem(storageKey));
   } catch {
-    // Settings still work for the current visit if browser storage is unavailable.
+    return null;
   }
+}
+
+function loadSettings() {
+  const saved = readSettings();
   for (const [key, input] of Object.entries(inputs)) input.value = readPreference(key, saved?.[key]);
+  backgroundListening.checked = saved?.backgroundListening === true;
 }
 
 function saveSettings() {
   const settings = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, readPreference(key, input.value)]));
+  settings.backgroundListening = backgroundListening.checked;
   try {
     localStorage.setItem(storageKey, JSON.stringify(settings));
   } catch {
@@ -100,7 +107,9 @@ const states = {
 
 let timer = makeTimer();
 let microphone;
+let lastMicSampleAt;
 let starting = false;
+let startCanceled = false;
 let micError = '';
 let pauseMessage = '';
 let metronomePlaying = false;
@@ -176,6 +185,7 @@ function drawTimer(now) {
 function stopListening() {
   microphone?.close();
   microphone = undefined;
+  lastMicSampleAt = undefined;
   delete soundMark.dataset.level;
   screen.stop();
 }
@@ -193,20 +203,28 @@ function drawBeat() {
   for (const [index, light] of [...beatLights.children].entries()) light.classList.toggle('active', index === active);
 }
 
-function update(now) {
-  frame = undefined;
-  if (microphone) {
-    if (microphone.available()) {
-      const { level, playing, noteStarted } = microphone.sample(now, Number(inputs.sensitivity.value));
-      const bars = String(Math.min(4, Math.max(0, Math.ceil((level + 70) / 10))));
-      if (soundMark.dataset.level !== bars) soundMark.dataset.level = bars;
-      timer.tick(now, playing, noteStarted);
-      if (timer.view(now).state === 'finished') stopListening();
-      drawTimer(now);
-    } else {
-      pauseTimer('The microphone was interrupted. Resume to reconnect.');
-    }
+function samplePractice() {
+  if (!microphone) return;
+  const now = performance.now();
+  if (!microphone.available() || now - lastMicSampleAt > MAX_MIC_GAP_MS) {
+    pauseTimer('Microphone tracking was interrupted. Resume to reconnect.');
+    return;
   }
+
+  const { level, playing, noteStarted } = microphone.sample(now, Number(inputs.sensitivity.value));
+  // Some browsers replace offscreen microphone audio with digital silence.
+  if (document.hidden && level < -120) return;
+  lastMicSampleAt = now;
+  const bars = String(Math.min(4, Math.max(0, Math.ceil((level + 70) / 10))));
+  if (soundMark.dataset.level !== bars) soundMark.dataset.level = bars;
+  timer.tick(now, playing, noteStarted);
+  if (timer.view(now).state === 'finished') stopListening();
+  drawTimer(now);
+}
+
+function update() {
+  frame = undefined;
+  if (!document.hidden) samplePractice();
   if (metronomePlaying) drawBeat();
   if (microphone || metronomePlaying) requestFrame();
 }
@@ -234,22 +252,27 @@ timerAction.addEventListener('click', async () => {
   if (state === 'finished') timer = makeTimer();
 
   starting = true;
+  startCanceled = false;
   micError = '';
   drawTimer(now);
   try {
-    const pendingMicrophone = audio.openMicrophone();
+    const pendingMicrophone = audio.openMicrophone(() => {
+      if (document.hidden && backgroundListening.checked) samplePractice();
+    });
     screen.start();
     const opened = await pendingMicrophone;
-    if (document.hidden) {
+    if (startCanceled || (document.hidden && (!backgroundListening.checked || !opened.canTrackInBackground))) {
       opened.close();
       screen.stop();
       return;
     }
     microphone = opened;
+    lastMicSampleAt = performance.now();
     opened.track.addEventListener('ended', () => {
       if (microphone === opened) pauseTimer('The microphone disconnected. Resume to reconnect.');
     }, { once: true });
     timer.start();
+    opened.setBackgroundMode(document.hidden);
     screen.refresh();
     requestFrame();
   } catch (error) {
@@ -270,16 +293,35 @@ resetButton.addEventListener('click', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && microphone) pauseTimer('Resume when you’re back on this page.');
-  else if (!document.hidden && starting) screen.refresh();
+  if (document.hidden) {
+    if (!microphone) return;
+    if (!backgroundListening.checked) pauseTimer('Resume when you’re back on this page.');
+    else if (!microphone.canTrackInBackground) pauseTimer('This browser needs the page on screen to listen.');
+    else microphone.setBackgroundMode(true);
+    return;
+  }
+  microphone?.setBackgroundMode(false);
+  samplePractice();
+  if (microphone || starting) screen.refresh();
+  if (microphone || metronomePlaying) requestFrame();
 });
 window.addEventListener('pagehide', () => {
+  startCanceled = true;
   if (microphone) pauseTimer('Resume when you’re back on this page.');
   else if (starting) screen.stop();
   if (metronomePlaying) {
     audio.stopMetronome();
     metronomePlaying = false;
     drawMetronome();
+  }
+});
+
+backgroundListening.addEventListener('change', saveSettings);
+window.addEventListener('storage', (event) => {
+  if (event.key !== storageKey && event.key !== null) return;
+  backgroundListening.checked = readSettings()?.backgroundListening === true;
+  if (!backgroundListening.checked && document.hidden && microphone) {
+    pauseTimer('Background listening was turned off.');
   }
 });
 

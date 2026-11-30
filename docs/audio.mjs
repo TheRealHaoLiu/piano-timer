@@ -6,6 +6,7 @@ const CLICK_SECONDS = 0.034;
 
 export function createPracticeAudio() {
   let context;
+  let captureClockModule;
   let scheduler;
   let nextBeat;
   let beat;
@@ -16,6 +17,20 @@ export function createPracticeAudio() {
     if (!AudioContext) throw new Error('Web Audio is unavailable');
     context ??= new AudioContext();
     if (context.state !== 'running') await context.resume();
+  }
+
+  async function openCaptureClock(onBackgroundSample) {
+    if (!context.audioWorklet) return null;
+    try {
+      captureClockModule ??= context.audioWorklet.addModule(new URL('./capture-clock.mjs', import.meta.url));
+      await captureClockModule;
+      const clock = new AudioWorkletNode(context, 'capture-clock');
+      clock.port.onmessage = onBackgroundSample;
+      return clock;
+    } catch {
+      captureClockModule = undefined;
+      return null;
+    }
   }
 
   function scheduleTick(at, index) {
@@ -36,7 +51,7 @@ export function createPracticeAudio() {
   }
 
   return {
-    async openMicrophone() {
+    async openMicrophone(onBackgroundSample) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone is unavailable');
       // Resume during the tap, while also starting the mic permission request directly.
       void ready().catch(() => {});
@@ -46,6 +61,7 @@ export function createPracticeAudio() {
 
       try {
         await ready();
+        const clock = await openCaptureClock(onBackgroundSample);
         const source = context.createMediaStreamSource(stream);
         const filters = [
           new BiquadFilterNode(context, { type: 'highpass', frequency: 42 }),
@@ -61,6 +77,7 @@ export function createPracticeAudio() {
         silentOutput.gain.value = 0;
         const graph = [source, ...filters, analyser, silentOutput];
         graph.forEach((node, index) => node.connect(graph[index + 1] ?? context.destination));
+        if (clock) analyser.connect(clock).connect(silentOutput);
 
         const samples = new Float32Array(analyser.fftSize);
         const spectrum = new Float32Array(analyser.frequencyBinCount);
@@ -69,6 +86,8 @@ export function createPracticeAudio() {
 
         return {
           track,
+          canTrackInBackground: Boolean(clock),
+          setBackgroundMode: (active) => clock?.port.postMessage(active),
           available: () => track.readyState === 'live' && !track.muted && context.state === 'running',
           sample(now, sensitivity) {
             analyser.getFloatTimeDomainData(samples);
@@ -82,6 +101,11 @@ export function createPracticeAudio() {
             return { level, ...detector.sample(now, loudEnough ? spectrum : null, level < threshold - 6) };
           },
           close() {
+            if (clock) {
+              clock.port.postMessage('stop');
+              clock.port.close();
+              clock.disconnect();
+            }
             graph.forEach((node) => node.disconnect());
             stream.getTracks().forEach((input) => input.stop());
           },
