@@ -4,10 +4,13 @@
 
 1. Set the practice length. The default is 15 minutes.
 2. Select **Start practice** and allow microphone access.
-3. Play the piano. When the room goes quiet, the countdown shows how long you have before time is added. By default, 10 quiet seconds add 30 seconds to the practice timer, once per quiet stretch. Playing again resets the quiet countdown.
-4. Select **Pause practice** when taking a break. Resuming starts a fresh quiet countdown. Switching away from the page also pauses practice.
+3. Play the piano. The timer waits for the first note, counts down while you play, and holds steady when you stop.
+4. After five seconds of silence, the penalty countdown appears. It lasts 10 seconds by default, then adds 30 seconds once per quiet stretch. Playing again cancels or resets the countdown.
+5. Select **Pause practice** for a penalty-free break. Resuming turns the mic back on and waits for another note. Switching away from the page also pauses practice.
 
 The metronome has its own play button, tempo, and beats per bar. It can run while the practice timer is paused.
+
+The timer requests a screen wake lock while practice is active, including during quiet stretches. On iPhone and iPad it also tries an inline video fallback if the native lock is unavailable. The current wake status appears below the microphone status.
 
 The microphone listens for sound in the piano’s frequency range, so nearby voices or other sounds can also register as playing. Adjust **Mic sensitivity** for your instrument and room. The site processes microphone audio in the browser and saves only your settings locally.
 

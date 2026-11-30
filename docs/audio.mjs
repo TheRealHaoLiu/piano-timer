@@ -33,29 +33,31 @@ export function createPracticeAudio() {
     clicks.push({ at, index, envelope });
   }
 
-  function nearClick() {
-    const now = context.currentTime;
-    const latency = (context.baseLatency ?? 0) + (context.outputLatency ?? 0);
-    return clicks.some(({ at }) => now >= at && now < at + Math.min(0.22, latency + 0.11));
-  }
-
   return {
     async openMicrophone() {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone is unavailable');
-      await ready();
+      // Resume during the tap, while also starting the mic permission request directly.
+      void ready().catch(() => {});
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       });
 
       try {
         await ready();
         const source = context.createMediaStreamSource(stream);
-        // Listen in the piano's lower harmonics and attenuate our high-frequency clicks.
-        const highPass = new BiquadFilterNode(context, { type: 'highpass', frequency: 55 });
-        const lowPass = new BiquadFilterNode(context, { type: 'lowpass', frequency: 2000 });
+        const filters = [
+          new BiquadFilterNode(context, { type: 'highpass', frequency: 55 }),
+          new BiquadFilterNode(context, { type: 'lowpass', frequency: 2300 }),
+          new BiquadFilterNode(context, { type: 'notch', frequency: NORMAL_CLICK_HZ, Q: 2 }),
+          new BiquadFilterNode(context, { type: 'notch', frequency: ACCENT_CLICK_HZ, Q: 2 }),
+        ];
         const analyser = context.createAnalyser();
         analyser.fftSize = 1024;
-        source.connect(highPass).connect(lowPass).connect(analyser);
+        // Pull the live graph through a silent output on WebKit without mic playback.
+        const silentOutput = context.createGain();
+        silentOutput.gain.value = 0;
+        const graph = [source, ...filters, analyser, silentOutput];
+        graph.forEach((node, index) => node.connect(graph[index + 1] ?? context.destination));
 
         const samples = new Float32Array(analyser.fftSize);
         const track = stream.getAudioTracks()[0];
@@ -63,18 +65,15 @@ export function createPracticeAudio() {
         return {
           track,
           available: () => track.readyState === 'live' && !track.muted && context.state === 'running',
-          playing(sensitivity) {
-            if (nearClick()) return false;
+          sample(sensitivity) {
             analyser.getFloatTimeDomainData(samples);
             let power = 0;
             for (const sample of samples) power += sample * sample;
-            const thresholdDb = -29 - sensitivity * 0.36;
-            return power / samples.length >= 10 ** (thresholdDb / 10);
+            const level = 10 * Math.log10(power / samples.length);
+            return { level, playing: level >= -29 - sensitivity * 0.36 };
           },
           close() {
-            source.disconnect();
-            highPass.disconnect();
-            lowPass.disconnect();
+            graph.forEach((node) => node.disconnect());
             stream.getTracks().forEach((input) => input.stop());
           },
         };
@@ -116,14 +115,13 @@ export function createPracticeAudio() {
       for (const { at, envelope } of clicks) {
         if (at + CLICK_SECONDS > now) envelope.disconnect();
       }
-      // A click that already played may still reach the microphone.
-      clicks = clicks.filter(({ at }) => at <= now);
+      clicks = [];
     },
 
     activeBeat() {
       if (scheduler === undefined || context.state !== 'running') return -1;
       const now = context.currentTime;
-      return clicks.findLast(({ at }) => at <= now && at > now - 0.13)?.index ?? -1;
+      return clicks.find(({ at }) => at <= now && at > now - 0.13)?.index ?? -1;
     },
   };
 }

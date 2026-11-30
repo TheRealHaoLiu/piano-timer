@@ -1,56 +1,58 @@
+const NOTE_GAP_MS = 180;
+const QUIET_GRACE_MS = 5000;
+
 export function createTimer(durationSeconds, quietSeconds, penaltySeconds) {
   const duration = durationSeconds * 1000;
-  const quietLimit = quietSeconds * 1000;
+  const penaltyAfter = QUIET_GRACE_MS + quietSeconds * 1000;
   const penalty = penaltySeconds * 1000;
   let state = 'ready';
   let remaining = duration;
-  let endsAt = 0;
-  let quietUntil = 0;
+  let lastPlayingAt;
   let penalized = false;
   let added = 0;
 
   return {
-    start(now) {
+    start() {
       if (state !== 'ready' && state !== 'paused') return;
-      endsAt = now + remaining;
-      quietUntil = now + quietLimit;
+      lastPlayingAt = undefined;
       penalized = false;
       state = 'running';
     },
 
-    pause(now) {
+    pause() {
       if (state !== 'running') return;
-      remaining = Math.max(0, endsAt - now);
-      state = remaining > 0 ? 'paused' : 'finished';
+      state = 'paused';
     },
 
     tick(now, playing) {
       if (state !== 'running') return;
-      const quietExpired = now > quietUntil || (now === quietUntil && !playing);
-      if (!penalized && quietExpired && quietUntil <= endsAt) {
-        endsAt += penalty;
+      const sincePlaying = now - (lastPlayingAt ?? now);
+      const quietExpired = sincePlaying > penaltyAfter || (sincePlaying === penaltyAfter && !playing);
+      if (!penalized && quietExpired) {
+        remaining += penalty;
         added += penalty;
         penalized = true;
       }
-      if (now >= endsAt) {
-        remaining = 0;
-        state = 'finished';
-        return;
-      }
-      if (playing) {
-        quietUntil = now + quietLimit;
-        penalized = false;
-      }
-      remaining = endsAt - now;
+      if (!playing) return;
+
+      if (sincePlaying <= NOTE_GAP_MS) remaining = Math.max(0, remaining - sincePlaying);
+      lastPlayingAt = now;
+      penalized = false;
+      if (remaining === 0) state = 'finished';
     },
 
     view(now) {
+      const hasPlayed = lastPlayingAt !== undefined;
+      const sincePlaying = now - (lastPlayingAt ?? now);
       return {
         state,
         remaining,
         added,
+        hasPlayed,
+        playing: state === 'running' && hasPlayed && sincePlaying < NOTE_GAP_MS,
         penalized,
-        quietRemaining: state === 'running' && !penalized ? Math.max(0, quietUntil - now) : 0,
+        quietRemaining: state === 'running' && !penalized && sincePlaying >= QUIET_GRACE_MS
+          ? Math.max(0, penaltyAfter - sincePlaying) : 0,
         progress: 1 - remaining / (duration + added),
       };
     },

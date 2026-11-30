@@ -1,5 +1,6 @@
-import { createPracticeAudio } from './audio.mjs';
-import { createTimer } from './timer.mjs';
+import { createPracticeAudio } from './audio.mjs?v=2';
+import { createScreenKeeper } from './screen.mjs';
+import { createTimer } from './timer.mjs?v=2';
 
 const byId = (id) => document.getElementById(id);
 const defaults = { duration: 15, quiet: 10, penalty: 30, sensitivity: 55, tempo: 80, beats: 4 };
@@ -60,6 +61,7 @@ const settingsHint = byId('settings-hint');
 const listening = byId('listening');
 const listeningTitle = byId('listening-title');
 const listeningHint = byId('listening-hint');
+const soundMark = byId('sound-mark');
 const quietCount = byId('quiet-count');
 const quietTimeLeft = byId('quiet-time-left');
 const quietAddition = byId('quiet-addition');
@@ -71,6 +73,21 @@ const metronomeAction = byId('metronome-action');
 const metronomeActionLabel = byId('metronome-action-label');
 const metronomeActionIcon = metronomeAction.querySelector('.icon');
 const metronomeError = byId('metronome-error');
+const screenWake = byId('screen-wake');
+const screenWakeLabel = byId('screen-wake-label');
+
+const screenLabels = {
+  off: '',
+  locked: 'Screen wake lock is on',
+  fallback: 'Keeping screen awake with video',
+  pending: 'Turning on screen wake lock…',
+  unavailable: 'Screen wake lock unavailable',
+};
+const screen = createScreenKeeper(byId('wake-video'), (state) => {
+  screenWake.hidden = state === 'off';
+  screenWake.dataset.state = state;
+  setText(screenWakeLabel, screenLabels[state]);
+});
 
 const makeTimer = () => createTimer(Number(inputs.duration.value) * 60, Number(inputs.quiet.value), Number(inputs.penalty.value));
 const states = {
@@ -83,11 +100,9 @@ const states = {
 
 let timer = makeTimer();
 let microphone;
-let wakeLock;
 let starting = false;
 let micError = '';
 let pauseMessage = '';
-let lastHeard = -Infinity;
 let metronomePlaying = false;
 let frame;
 
@@ -112,7 +127,7 @@ function drawTimer(now) {
 
   let status = 'idle';
   let title = 'Microphone is off';
-  let hint = 'Start practice to turn on listening.';
+  let hint = 'Practice time counts while you play.';
   const penalty = Number(inputs.penalty.value);
 
   if (micError) {
@@ -123,22 +138,28 @@ function drawTimer(now) {
     title = 'Waiting for the microphone';
     hint = 'Allow microphone access to begin.';
   } else if (state === 'running') {
-    if (now - lastHeard < 260) {
+    if (view.playing) {
       status = 'playing';
       title = 'Playing detected';
-      hint = 'Keep going!';
+      hint = 'Practice time is counting down.';
     } else if (view.penalized) {
       status = 'penalty';
       title = `+${penalty} seconds added`;
-      hint = 'Play again to restart the quiet countdown.';
-    } else {
+      hint = 'Play again to continue the practice timer.';
+    } else if (view.quietRemaining > 0) {
       status = 'quiet';
-      title = 'Listening for piano';
-      hint = 'Play a note or pause to stop the quiet countdown.';
+      title = 'Quiet countdown';
+      hint = 'Play again or pause to cancel the penalty.';
+    } else if (view.hasPlayed) {
+      title = 'Short break';
+      hint = 'Practice time is on hold.';
+    } else {
+      title = 'Waiting for piano';
+      hint = 'Play a note to start counting practice time.';
     }
   } else if (state === 'paused') {
     title = 'Practice paused';
-    hint = pauseMessage || 'The quiet countdown will restart when you resume.';
+    hint = pauseMessage || 'Resume to start listening again.';
   } else if (state === 'finished') {
     title = 'Practice complete';
     hint = 'You reached your practice goal.';
@@ -155,25 +176,13 @@ function drawTimer(now) {
 function stopListening() {
   microphone?.close();
   microphone = undefined;
-  lastHeard = -Infinity;
-  void wakeLock?.release();
-  wakeLock = undefined;
-}
-
-async function keepScreenOn(opened) {
-  try {
-    const lock = await navigator.wakeLock?.request('screen');
-    if (!lock) return;
-    if (microphone === opened) wakeLock = lock;
-    else await lock.release();
-  } catch {
-    // Browsers can decline the screen wake lock, for example on low battery.
-  }
+  delete soundMark.dataset.level;
+  screen.stop();
 }
 
 function pauseTimer(message = '') {
   const now = performance.now();
-  timer.pause(now);
+  timer.pause();
   stopListening();
   pauseMessage = message;
   drawTimer(now);
@@ -188,8 +197,9 @@ function update(now) {
   frame = undefined;
   if (microphone) {
     if (microphone.available()) {
-      const playing = microphone.playing(Number(inputs.sensitivity.value));
-      if (playing) lastHeard = now;
+      const { level, playing } = microphone.sample(Number(inputs.sensitivity.value));
+      const bars = String(Math.min(4, Math.max(0, Math.ceil((level + 70) / 10))));
+      if (soundMark.dataset.level !== bars) soundMark.dataset.level = bars;
       timer.tick(now, playing);
       if (timer.view(now).state === 'finished') stopListening();
       drawTimer(now);
@@ -227,19 +237,23 @@ timerAction.addEventListener('click', async () => {
   micError = '';
   drawTimer(now);
   try {
-    const opened = await audio.openMicrophone();
+    const pendingMicrophone = audio.openMicrophone();
+    screen.start();
+    const opened = await pendingMicrophone;
     if (document.hidden) {
       opened.close();
+      screen.stop();
       return;
     }
     microphone = opened;
     opened.track.addEventListener('ended', () => {
       if (microphone === opened) pauseTimer('The microphone disconnected. Resume to reconnect.');
     }, { once: true });
-    timer.start(performance.now());
-    void keepScreenOn(opened);
+    timer.start();
+    screen.refresh();
     requestFrame();
   } catch (error) {
+    screen.stop();
     micError = microphoneMessage(error);
   } finally {
     starting = false;
@@ -257,9 +271,11 @@ resetButton.addEventListener('click', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && microphone) pauseTimer('Resume when you’re back on this page.');
+  else if (!document.hidden && starting) screen.refresh();
 });
 window.addEventListener('pagehide', () => {
   if (microphone) pauseTimer('Resume when you’re back on this page.');
+  else if (starting) screen.stop();
   if (metronomePlaying) {
     audio.stopMetronome();
     metronomePlaying = false;

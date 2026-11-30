@@ -7,8 +7,8 @@
   <meta name="description" content="A piano practice timer with a metronome and a quiet-time countdown.">
   <title>Piano Timer</title>
   <link rel="icon" href="./favicon.png" type="image/png">
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs"></script>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script type="module" src="./app.mjs?v=2"></script>
 </head>
 <body>
   <main class="room">
@@ -30,7 +30,7 @@
         <div class="clock">
           <p id="time-left" role="timer" aria-label="Time remaining">15:00</p>
           <div class="clock-caption">
-            <span>Time left</span>
+            <span>Playing time left</span>
             <span id="added-time" hidden></span>
           </div>
           <progress id="progress" value="0" max="1" aria-label="Practice progress"></progress>
@@ -45,15 +45,19 @@
         </div>
 
         <div class="listening" id="listening" data-state="idle">
-          <span class="sound-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="sound-mark" id="sound-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <div class="listening-copy" role="status" aria-atomic="true">
             <p id="listening-title">Microphone is off</p>
-            <p id="listening-hint">Start practice to turn on listening.</p>
+            <p id="listening-hint">Practice time counts while you play.</p>
           </div>
           <div class="quiet-count" id="quiet-count" hidden role="timer" aria-label="Time until penalty">
             <span id="quiet-time-left">0:10</span>
             <span id="quiet-addition">until +30s</span>
           </div>
+        </div>
+        <div class="screen-wake" id="screen-wake" hidden>
+          <span class="screen-dot" aria-hidden="true"><video id="wake-video" src="./keep-awake.mp4" muted playsinline loop preload="none" disablepictureinpicture></video></span>
+          <span id="screen-wake-label" role="status"></span>
         </div>
       </section>
 
@@ -98,7 +102,7 @@
           <div class="number-field"><input id="duration" type="number" min="1" max="180" value="15" inputmode="numeric" aria-describedby="duration-unit"><span id="duration-unit">min</span></div>
         </div>
         <div class="setting">
-          <label for="quiet">Quiet time before penalty</label>
+          <label for="quiet">Penalty countdown</label>
           <div class="number-field"><input id="quiet" type="number" min="1" max="120" value="10" inputmode="numeric" aria-describedby="quiet-unit"><span id="quiet-unit">sec</span></div>
         </div>
         <div class="setting">
