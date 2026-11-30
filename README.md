@@ -4,9 +4,9 @@
 
 1. Set the practice length. The default is 15 minutes.
 2. Select **Start practice** and allow microphone access.
-3. Play the piano. The timer waits for the first note, counts down while you play, and holds steady when you stop.
-4. After five seconds of silence, the penalty countdown appears. It lasts 10 seconds by default, then adds 30 seconds once per quiet stretch. Playing again cancels or resets the countdown.
-5. Select **Pause practice** for a penalty-free break. Resuming turns the mic back on and waits for another note. Switching away from the page also pauses practice.
+3. Play the piano. The timer waits for two distinct notes within about two seconds, counts down while you play, and holds steady when you stop.
+4. After five seconds of silence, the penalty countdown appears. It lasts 10 seconds by default, then adds 30 seconds once per quiet stretch. Play two notes to resume and cancel the warning.
+5. Select **Pause practice** for a penalty-free break. Resuming turns the mic back on and waits for you to start playing. Switching away from the page also pauses practice.
 
 The metronome has its own play button, tempo, and beats per bar. It can run while the practice timer is paused.
 

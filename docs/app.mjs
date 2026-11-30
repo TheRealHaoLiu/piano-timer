@@ -1,6 +1,6 @@
-import { createPracticeAudio } from './audio.mjs?v=4';
+import { createPracticeAudio } from './audio.mjs?v=6';
 import { createScreenKeeper } from './screen.mjs';
-import { createTimer } from './timer.mjs?v=5';
+import { createTimer } from './timer.mjs?v=6';
 
 const byId = (id) => document.getElementById(id);
 const defaults = { duration: 15, quiet: 10, penalty: 30, sensitivity: 55, tempo: 80, beats: 4 };
@@ -112,7 +112,7 @@ function drawTimer(now) {
   const [stateLabel, actionLabel] = states[state];
   const settingsLocked = ['starting', 'running', 'paused'].includes(state);
 
-  setText(sessionState, stateLabel);
+  setText(sessionState, state === 'running' && !view.hasPlayed ? 'Listening' : stateLabel);
   sessionState.dataset.state = state;
   setText(timerActionLabel, actionLabel);
   timerActionIcon.className = `icon ${state === 'running' ? 'pause' : 'play'}`;
@@ -145,17 +145,17 @@ function drawTimer(now) {
     } else if (view.penalized) {
       status = 'penalty';
       title = `+${penalty} seconds added`;
-      hint = 'Play again to continue the practice timer.';
+      hint = 'Play two notes to continue the practice timer.';
     } else if (view.quietRemaining > 0) {
       status = 'quiet';
       title = 'Quiet countdown';
-      hint = 'Play again or pause to cancel the penalty.';
+      hint = 'Play two notes or pause to cancel the penalty.';
     } else if (view.hasPlayed) {
       title = 'Short break';
       hint = 'Practice time is on hold.';
     } else {
       title = 'Waiting for piano';
-      hint = 'Play a note to start counting practice time.';
+      hint = 'Play two notes to start counting practice time.';
     }
   } else if (state === 'paused') {
     title = 'Practice paused';
@@ -197,10 +197,10 @@ function update(now) {
   frame = undefined;
   if (microphone) {
     if (microphone.available()) {
-      const { level, playing } = microphone.sample(now, Number(inputs.sensitivity.value));
+      const { level, playing, noteStarted } = microphone.sample(now, Number(inputs.sensitivity.value));
       const bars = String(Math.min(4, Math.max(0, Math.ceil((level + 70) / 10))));
       if (soundMark.dataset.level !== bars) soundMark.dataset.level = bars;
-      timer.tick(now, playing);
+      timer.tick(now, playing, noteStarted);
       if (timer.view(now).state === 'finished') stopListening();
       drawTimer(now);
     } else {

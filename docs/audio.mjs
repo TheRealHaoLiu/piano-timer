@@ -1,4 +1,4 @@
-import { createPlayingDetector } from './detection.mjs';
+import { createPlayingDetector } from './detection.mjs?v=6';
 
 const NORMAL_CLICK_HZ = 3400;
 const ACCENT_CLICK_HZ = 3900;
@@ -79,7 +79,7 @@ export function createPracticeAudio() {
             const threshold = -29 - 36 * (sensitivity / 100) ** 2;
             const loudEnough = level >= threshold;
             if (loudEnough) analyser.getFloatFrequencyData(spectrum);
-            return { level, playing: detector.sample(now, loudEnough ? spectrum : null) };
+            return { level, ...detector.sample(now, loudEnough ? spectrum : null, level < threshold - 6) };
           },
           close() {
             graph.forEach((node) => node.disconnect());
