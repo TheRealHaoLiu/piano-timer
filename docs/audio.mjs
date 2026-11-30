@@ -75,7 +75,9 @@ export function createPracticeAudio() {
             let power = 0;
             for (const sample of samples) power += sample * sample;
             const level = 10 * Math.log10(power / samples.length);
-            const loudEnough = level >= -29 - sensitivity * 0.36;
+            // The middle of the slider favors a microphone placed beside the piano.
+            const threshold = -29 - 36 * (sensitivity / 100) ** 2;
+            const loudEnough = level >= threshold;
             if (loudEnough) analyser.getFloatFrequencyData(spectrum);
             return { level, playing: detector.sample(now, loudEnough ? spectrum : null) };
           },

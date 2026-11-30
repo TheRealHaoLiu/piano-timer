@@ -12,7 +12,7 @@ The metronome has its own play button, tempo, and beats per bar. It can run whil
 
 The timer requests a screen wake lock while practice is active, including during quiet stretches. On iPhone and iPad it also tries an inline video fallback if the native lock is unavailable. The current wake status appears below the microphone status.
 
-The microphone looks for sustained tones in the piano’s frequency range and filters out brief clicks. It can miss very short or faint notes, and other sustained sounds can sometimes register as playing. Adjust **Mic sensitivity** for your instrument and room. The site processes microphone audio in the browser and saves only your settings locally.
+Place the phone beside the piano. The default mic sensitivity favors nearby piano tones over quieter room sounds. The detector filters out brief clicks and can miss very short or faint notes. Loud, sustained sounds can sometimes register as playing. Adjust **Mic sensitivity** if needed. The site processes microphone audio in the browser and saves only your settings locally.
 
 ## Run locally
 
