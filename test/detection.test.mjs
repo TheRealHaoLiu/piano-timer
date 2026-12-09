@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPlayingDetector } from '../docs/detection.mjs';
+import { createPlayingDetector } from '../docs/classic/detection.mjs';
 
 const binCount = 1024;
 const chord = new Float32Array(binCount).fill(-90);

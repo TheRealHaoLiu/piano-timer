@@ -1,6 +1,12 @@
 # Piano Timer
 
-[Open Piano Timer](https://therealhaoliu.github.io/piano-timer/)
+[Open Piano Time](https://therealhaoliu.github.io/piano-timer/) · [Classic timer with metronome](https://therealhaoliu.github.io/piano-timer/classic/)
+
+## Piano Time (main page)
+
+A single-page practice timer. Press **Start**, stay quiet for two seconds while it learns the room, then play. The clock runs only while you play. After a short rest allowance a warning counts down; if it runs out, a penalty is added. A row of piano keys shows the mic level, and the yellow line marks "loud enough to count". It can also listen to a digital piano over USB MIDI (Chrome), cheers near the end, and keeps a short history of recent sessions. All rules are in **Settings** and are remembered on the device.
+
+## Classic timer (`/classic/`)
 
 1. Set the practice length. The default is 15 minutes.
 2. Select **Start practice** and allow microphone access.
@@ -18,6 +24,6 @@ Place the phone beside the piano. The default mic sensitivity favors nearby pian
 
 ## Run locally
 
-Run `python3 -m http.server --directory docs 8000` from the repository root and open `http://localhost:8000`. Microphone access requires HTTPS or localhost.
+Run `python3 -m http.server --directory docs 8000` from the repository root and open `http://localhost:8000` (classic at `/classic/`). Microphone access requires HTTPS or localhost.
 
 Run the timer tests with `node --test`.

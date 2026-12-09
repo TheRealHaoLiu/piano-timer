@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTimer } from '../docs/timer.mjs';
+import { createTimer } from '../docs/classic/timer.mjs';
 
 test('initial silence uses no time and never starts a penalty countdown', () => {
   const timer = createTimer(120, 10, 30);
