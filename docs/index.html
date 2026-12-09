@@ -32,7 +32,10 @@ h2{font:600 20px/1.2 Sora,sans-serif;margin:0 0 12px}
 .w{flex:1;background:var(--key);border-radius:0 0 7px 7px;box-shadow:inset 0 -6px 0 #d9d3c4;transition:background .08s}
 .w.on{background:var(--live);box-shadow:inset 0 -6px 0 #33b8d9,0 0 14px #6fe3ff88}
 .b{position:absolute;top:0;height:58%;background:var(--blk);border-radius:0 0 5px 5px;pointer-events:none}
-.thr{position:absolute;top:-8px;bottom:-8px;width:4px;margin-left:-2px;background:var(--warn);border-radius:2px;display:none;transition:left .2s}
+.thr{position:absolute;top:-14px;bottom:-8px;width:44px;margin-left:-22px;display:none;cursor:ew-resize;touch-action:none;z-index:2}
+.thr::before{content:'';position:absolute;left:20px;top:6px;bottom:0;width:4px;background:var(--warn);border-radius:2px;box-shadow:0 0 6px #0008}
+.thr::after{content:'';position:absolute;left:10px;top:-6px;width:24px;height:24px;border-radius:50%;background:var(--warn);border:3px solid var(--bg2);box-shadow:0 1px 4px #0008}
+.thr:focus-visible{outline:3px solid var(--live);outline-offset:2px;border-radius:10px}
 .cap{font-size:14px;color:var(--dim);margin:-12px 0 0;text-align:center}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center}
 .stats div{background:#ffffff14;border-radius:14px;padding:10px 6px}
@@ -81,8 +84,8 @@ li em{font-style:normal;color:var(--dim)}
     <div class="center"><div id="time">30:00</div><div id="status">Ready when you are</div></div>
   </section>
 
-  <div class="keys" id="keys"><div class="thr" id="thr"></div></div>
-  <p class="cap">Keys light up with sound · the yellow line is "loud enough to count"</p>
+  <div class="keys" id="keys"><div class="thr" id="thr" role="slider" tabindex="0" aria-label="How loud playing must be to count" aria-valuemin="15" aria-valuemax="85"></div></div>
+  <p class="cap">Keys light up with sound · drag the yellow line: sound past it counts as playing</p>
 
   <div class="stats">
     <div><b id="s-prac">0:00</b><span>played</span></div>
@@ -104,7 +107,6 @@ li em{font-style:normal;color:var(--dim)}
       <label>Rest allowed (seconds)<input id="f-rest" type="number" min="1" max="30" inputmode="numeric"><small>Quiet this long and the clock still runs</small></label>
       <label>Warning before penalty (seconds)<input id="f-grace" type="number" min="0" max="120" inputmode="numeric"><small>Clock is stopped while this counts down</small></label>
       <label>Penalty (seconds added)<input id="f-pen" type="number" min="0" max="600" inputmode="numeric"><small>Added each time playing stops for too long</small></label>
-      <label>Mic sensitivity<input id="f-sens" type="range" min="1" max="10" step="1"><small>Higher counts quieter playing</small></label>
       <label>Cheer when this much is left (seconds)<input id="f-cheer" type="number" min="0" max="600" inputmode="numeric"><small>0 turns the cheer off</small></label>
       <label>Name for the cheer<input id="f-name" type="text" maxlength="20" autocomplete="off" placeholder="Your name"><small>"Almost there, [name]!" Leave blank for no name</small></label>
       <label class="chk full"><input id="f-snd" type="checkbox"> Sound cues: warning, ticks, penalty buzz, cheer</label>
@@ -133,13 +135,15 @@ li em{font-style:normal;color:var(--dim)}
 {
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const DEF={goal:30,rest:3,grace:8,pen:30,sens:6,src:'mic',cheer:60,name:'',snd:true};
-const F=['goal','src','rest','grace','pen','sens','cheer','name','snd'];
+const DEF={goal:30,rest:3,grace:8,pen:30,thr:0.47,src:'mic',cheer:60,name:'',snd:true};
+const F=['goal','src','rest','grace','pen','cheer','name','snd'];
 const TXT=['src','name'];
 let cfg=Object.assign({},DEF,store.get('pt-cfg',{}));
+if(cfg.sens!=null){if(store.get('pt-cfg',{}).thr==null)cfg.thr=(48-4*(cfg.sens-1))/60;delete cfg.sens}   // old 1–10 slider
+cfg.thr=Math.min(.85,Math.max(.15,Number(cfg.thr)||DEF.thr));
 F.forEach(k=>{const el=$('f-'+k);if(el.type==='checkbox')el.checked=!!cfg[k];else el.value=cfg[k]});
 function readCfg(){F.forEach(k=>{const el=$('f-'+k),v=el.value;if(el.type==='checkbox')cfg[k]=el.checked;else if(TXT.includes(k))cfg[k]=v.trim();else{const n=Number(v);cfg[k]=Number.isFinite(n)&&n>=0&&v!==''?n:DEF[k]}});cfg.goal=Math.max(1,cfg.goal);cfg.rest=Math.max(1,cfg.rest);store.set('pt-cfg',cfg)}
-F.forEach(k=>$('f-'+k).addEventListener('change',()=>{readCfg();if(st==='idle')resetSession()}));
+F.forEach(k=>$('f-'+k).addEventListener('change',()=>{readCfg();placeThr();if(st==='idle')resetSession()}));
 
 // keyboard meter
 const NK=21,keysEl=$('keys');let kh='';
@@ -208,8 +212,10 @@ const spoken=s=>{s=Math.max(1,Math.round(s));return s>=60&&s%60===0?(s/60)+(s===
 const cueCheer=left=>sfx(()=>{cheerSound();const who=cfg.name?', '+cfg.name:'';setTimeout(()=>say('Almost there'+who+'! '+spoken(left)+' to go!'),2600)},6000,true);
 function rms(){if(!an)return 0;an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];return Math.sqrt(s/buf.length)}
 const toNorm=r=>Math.min(1,Math.max(0,(20*Math.log10(r+1e-9)+70)/60));
-let floor=0.002;
-const threshold=()=>Math.max(floor*(8-0.65*cfg.sens),0.003);
+// the yellow line sets the threshold directly; measured room noise is only a lower limit
+let floor=0;
+const fromNorm=p=>Math.pow(10,(p*60-70)/20);
+const threshold=()=>Math.max(fromNorm(cfg.thr),floor*1.6);
 
 // session state
 let st='idle',remaining=0,total=0,practiced=0,stops=0,penSec=0,penalized=false,begun=false;
@@ -231,7 +237,7 @@ function loop(){
   const r=rms();lvl=Math.max(r,lvl*0.9);
   if(st==='calib'){
     calib.push(r);
-    if(now>=calibEnd){calib.sort((a,b)=>a-b);floor=calib[Math.floor(calib.length*0.9)]||0.002;st='run';begun=false;lastSound=-1e9}
+    if(now>=calibEnd){calib.sort((a,b)=>a-b);floor=calib[Math.floor(calib.length*0.9)]||0;st='run';begun=false;lastSound=-1e9}
   }else{
     if(an&&lvl>threshold()&&now>=deafUntil)lastSound=now;
     if(now<creditUntil)lastSound=now;
@@ -265,9 +271,22 @@ function drawMeter(){
   let n=an?toNorm(lvl):0;
   if(midiFlash>0.02){n=Math.max(n,midiFlash);midiFlash*=0.92}
   const lit=Math.round(n*NK);whites.forEach((w,j)=>w.classList.toggle('on',j<lit));
-  const t=$('thr');
-  if(an&&st!=='calib'){t.style.display='block';t.style.left=(toNorm(threshold())*100)+'%'}else t.style.display='none';
+  placeThr();
 }
+const thrEl=$('thr');let dragging=false;
+function placeThr(){
+  if(cfg.src==='midi'){thrEl.style.display='none';return}
+  const n=toNorm(threshold());thrEl.style.display='block';thrEl.style.left=(n*100)+'%';
+  thrEl.setAttribute('aria-valuenow',String(Math.round(cfg.thr*100)));
+  thrEl.setAttribute('aria-valuetext',n>0.6?'only loud playing counts':n<0.35?'quiet playing counts':'medium');
+}
+function setThr(p){cfg.thr=Math.min(.85,Math.max(.15,p));placeThr()}
+function thrFromX(x){const r=keysEl.getBoundingClientRect();setThr((x-r.left)/r.width)}
+thrEl.addEventListener('pointerdown',e=>{dragging=true;try{thrEl.setPointerCapture(e.pointerId)}catch(_){}thrFromX(e.clientX);e.preventDefault()});
+thrEl.addEventListener('pointermove',e=>{if(dragging)thrFromX(e.clientX)});
+const endDrag=()=>{if(!dragging)return;dragging=false;store.set('pt-cfg',cfg)};
+thrEl.addEventListener('pointerup',endDrag);thrEl.addEventListener('pointercancel',endDrag);
+thrEl.addEventListener('keydown',e=>{const d={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02}[e.key];if(!d)return;e.preventDefault();setThr(cfg.thr+d);store.set('pt-cfg',cfg)});
 
 async function lockScreen(){try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}}
 function unlock(){try{if(wake)wake.release()}catch(e){}wake=null}
@@ -306,6 +325,7 @@ $('go').addEventListener('click',async()=>{
   try{await openInputs()}catch(e){msg(e&&e.name==='NotAllowedError'?'Microphone permission was blocked. Allow it in the browser and try again.':(e&&e.message)||String(e));closeInputs();return}
   lockScreen();
   if(cfg.snd&&window.speechSynthesis){try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}}   // unlocks speech on iOS
+  floor=0;
   if(an){st='calib';calib=[];calibEnd=performance.now()+2000;setStatus('Shh… listening to the room','')}
   else{st='run';lastSound=-1e9}
   $('go').textContent='End session';$('pause').disabled=false;prev=performance.now();loop();
@@ -324,7 +344,7 @@ $('test').addEventListener('click',async()=>{
   cueWarn();setTimeout(cueTick,1000);setTimeout(cueTick,1500);setTimeout(cueBuzz,2100);setTimeout(()=>cueCheer(60),3300);
 });
 
-resetSession();renderHist();
+resetSession();renderHist();placeThr();
 }
 </script>
 </body>
