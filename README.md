@@ -1,10 +1,10 @@
 # Piano Timer
 
-[Open Piano Time](https://therealhaoliu.github.io/piano-timer/) · [Classic timer with metronome](https://therealhaoliu.github.io/piano-timer/classic/)
+[Open Piano Time](https://therealhaoliu.github.io/piano-timer/) · [Classic timer](https://therealhaoliu.github.io/piano-timer/classic/)
 
 ## Piano Time (main page)
 
-A single-page practice timer. Press **Start**, stay quiet for two seconds while it learns the room, then play. The clock runs only while you play. After a short rest allowance a warning counts down; if it runs out, a penalty is added. A row of piano keys shows the mic level, and the yellow line marks "loud enough to count". It can also listen to a digital piano over USB MIDI (Chrome), cheers near the end, and keeps a short history of recent sessions. All rules are in **Settings** and are remembered on the device.
+A single-page practice timer. Press **Start**, stay quiet for two seconds while it learns the room, then play. The clock runs only while you play. After a short rest allowance a warning counts down; if it runs out, a penalty is added. A row of piano keys shows the mic level, and the yellow line marks "loud enough to count". It can also listen to a digital piano over USB MIDI (Chrome), cheers near the end, and keeps a short history of recent sessions. A metronome (40–220 BPM, 2/3/4/6 beats, accented first beat) runs with or without a session; the mic ignores a short window around each click and notches out the click pitches, so the metronome never counts as playing. All rules are in **Settings** and are remembered on the device.
 
 ## Classic timer (`/classic/`)
 
