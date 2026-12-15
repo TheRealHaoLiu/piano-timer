@@ -56,6 +56,10 @@ label small{font-weight:400;color:var(--dim);font-size:13px}
 input,select{min-height:44px;border-radius:10px;border:0;padding:0 10px;background:var(--ink);color:var(--blk)}
 input[type=range]{padding:0;background:transparent;accent-color:var(--live)}
 .full{grid-column:1/-1}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+fieldset:disabled label{opacity:.55}
+.lock{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:#ffd86b26;color:var(--warn);font-weight:700;font-size:15px}.lock[hidden]{display:none}
+.thr.locked{cursor:not-allowed;opacity:.6}
 .chk{display:flex;align-items:center;gap:10px}.chk input{width:24px;min-height:24px;accent-color:var(--live)}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 li{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #ffffff22;padding-bottom:8px;font-size:15px}
@@ -117,7 +121,8 @@ li em{font-style:normal;color:var(--dim)}
 
   <section id="settings" class="panel" hidden>
     <h2>Rules</h2>
-    <div class="grid">
+    <p class="lock" id="lockNote" hidden>Locked while a session is running. End the session to change the rules.</p>
+    <fieldset id="rules"><div class="grid">
       <label>Practice goal (minutes)<input id="f-goal" type="number" min="1" max="180" inputmode="numeric"></label>
       <label>Input<select id="f-src"><option value="mic">Microphone</option><option value="midi">Digital piano (USB MIDI)</option><option value="both">Both</option></select></label>
       <label>Rest allowed (seconds)<input id="f-rest" type="number" min="1" max="30" inputmode="numeric"><small>Quiet this long and the clock still runs</small></label>
@@ -127,7 +132,7 @@ li em{font-style:normal;color:var(--dim)}
       <label>Name for the cheer<input id="f-name" type="text" maxlength="20" autocomplete="off" placeholder="Your name"><small>"Almost there, [name]!" Leave blank for no name</small></label>
       <label class="chk full"><input id="f-snd" type="checkbox"> Sound cues: warning, ticks, penalty buzz, cheer</label>
       <div class="full"><button id="test" type="button">Test sounds</button></div>
-    </div>
+    </div></fieldset>
     <p class="note" style="margin-top:14px">Settings are remembered on this device. The mic listens for 2 seconds at the start to learn how quiet the room is, so press Start before playing.</p>
   </section>
 
@@ -175,7 +180,7 @@ if(cfg.sens!=null){if(store.get('pt-cfg',{}).thr==null)cfg.thr=(48-4*(cfg.sens-1
 cfg.thr=Math.min(.85,Math.max(.15,Number(cfg.thr)||DEF.thr));
 F.forEach(k=>{const el=$('f-'+k);if(el.type==='checkbox')el.checked=!!cfg[k];else el.value=cfg[k]});
 function readCfg(){F.forEach(k=>{const el=$('f-'+k),v=el.value;if(el.type==='checkbox')cfg[k]=el.checked;else if(TXT.includes(k))cfg[k]=v.trim();else{const n=Number(v);cfg[k]=Number.isFinite(n)&&n>=0&&v!==''?n:DEF[k]}});cfg.goal=Math.max(1,cfg.goal);cfg.rest=Math.max(1,cfg.rest);store.set('pt-cfg',cfg)}
-F.forEach(k=>$('f-'+k).addEventListener('change',()=>{readCfg();placeThr();if(st==='idle')resetSession()}));
+F.forEach(k=>$('f-'+k).addEventListener('change',()=>{if(st!=='idle')return;readCfg();placeThr();resetSession()}));
 
 // keyboard meter
 const NK=21,keysEl=$('keys');let kh='';
@@ -383,12 +388,14 @@ function placeThr(){
 }
 function setThr(p){cfg.thr=Math.min(.85,Math.max(.15,p));placeThr()}
 function thrFromX(x){const r=keysEl.getBoundingClientRect();setThr((x-r.left)/r.width)}
-thrEl.addEventListener('pointerdown',e=>{dragging=true;try{thrEl.setPointerCapture(e.pointerId)}catch(_){}thrFromX(e.clientX);e.preventDefault()});
+thrEl.addEventListener('pointerdown',e=>{if(st!=='idle'){e.preventDefault();return}dragging=true;try{thrEl.setPointerCapture(e.pointerId)}catch(_){}thrFromX(e.clientX);e.preventDefault()});
 thrEl.addEventListener('pointermove',e=>{if(dragging)thrFromX(e.clientX)});
 const endDrag=()=>{if(!dragging)return;dragging=false;store.set('pt-cfg',cfg)};
 thrEl.addEventListener('pointerup',endDrag);thrEl.addEventListener('pointercancel',endDrag);
-thrEl.addEventListener('keydown',e=>{const d={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02}[e.key];if(!d)return;e.preventDefault();setThr(cfg.thr+d);store.set('pt-cfg',cfg)});
+thrEl.addEventListener('keydown',e=>{if(st!=='idle')return;const d={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02}[e.key];if(!d)return;e.preventDefault();setThr(cfg.thr+d);store.set('pt-cfg',cfg)});
 
+// rules can't change once a session starts (no loosening the penalty mid-session)
+function lockRules(on){$('rules').disabled=on;$('lockNote').hidden=!on;thrEl.classList.toggle('locked',on);thrEl.setAttribute('aria-disabled',String(on));thrEl.setAttribute('aria-label',on?'How loud playing must be to count (locked during a session)':'How loud playing must be to count')}
 async function lockScreen(){if(wake&&!wake.released)return;try{if(navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch(e){}}
 function unlock(){try{if(wake)wake.release()}catch(e){}wake=null}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(st!=='idle'||metOn))lockScreen()});
@@ -406,7 +413,7 @@ function finish(ok){
   const h=store.get('pt-hist',[]);
   h.unshift({d:Date.now(),goal:cfg.goal,prac:Math.round(practiced),stops,pen:penSec,ok});
   store.set('pt-hist',h.slice(0,12));renderHist();
-  st='idle';$('go').textContent='Start';$('pause').disabled=true;$('pause').textContent='Pause';
+  st='idle';lockRules(false);$('go').textContent='Start';$('pause').disabled=true;$('pause').textContent='Pause';
   setStatus(ok?'Done!':'Session ended early',ok?'live':'');
   drawMeter();
   if(ok){$('d-sum').textContent=fmt(practiced)+' of real playing · '+stops+' stop'+(stops===1?'':'s')+(penSec?' · '+fmt(penSec)+' penalty':'');$('done').hidden=false;$('d-ok').focus()}
@@ -424,7 +431,7 @@ $('go').addEventListener('click',async()=>{
   if(st!=='idle'){finish(false);return}
   readCfg();resetSession();msg('');
   try{await openInputs()}catch(e){msg(e&&e.name==='NotAllowedError'?'Microphone permission was blocked. Allow it in the browser and try again.':(e&&e.message)||String(e));closeInputs();return}
-  lockScreen();
+  lockRules(true);lockScreen();
   if(cfg.snd&&window.speechSynthesis){try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}}   // unlocks speech on iOS
   floor=0;
   if(an){st='calib';calib=[];calibEnd=performance.now()+2000;setStatus('Shh… listening to the room','')}
@@ -438,7 +445,7 @@ $('pause').addEventListener('click',()=>{
 $('setBtn').addEventListener('click',()=>{const s=$('settings');s.hidden=!s.hidden;$('setBtn').setAttribute('aria-expanded',String(!s.hidden))});
 $('d-ok').addEventListener('click',()=>{$('done').hidden=true});
 $('test').addEventListener('click',async()=>{
-  readCfg();
+  if(st!=='idle')return;readCfg();
   if(!actx())try{testAc=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
   try{await actx().resume()}catch(e){}
   testing=performance.now()+9000;
