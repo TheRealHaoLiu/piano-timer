@@ -88,6 +88,12 @@ li em{font-style:normal;color:var(--dim)}
 .card{background:var(--ink);color:var(--blk);border-radius:24px;padding:28px;max-width:380px;text-align:center;display:grid;gap:14px}
 .card h2{font-size:34px;margin:0}
 .card button{border-color:var(--blk);color:var(--blk)}
+.card .ok{background:var(--blk);color:var(--ink)}
+.card .row{display:flex;gap:10px;justify-content:center}
+#pin-in{-webkit-text-security:disc;text-security:disc;width:100%;text-align:center;font-size:28px;letter-spacing:.4em;border:2px solid var(--blk)}
+#pin-err{margin:0;color:#c8321f;font-weight:700}#pin-err:empty{display:none}
+.pinrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pinrow span{font-weight:700;font-size:15px;margin-right:auto}
 @media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -132,6 +138,7 @@ li em{font-style:normal;color:var(--dim)}
       <label>Name for the cheer<input id="f-name" type="text" maxlength="20" autocomplete="off" placeholder="Your name"><small>"Almost there, [name]!" Leave blank for no name</small></label>
       <label class="chk full"><input id="f-snd" type="checkbox"> Sound cues: warning, ticks, penalty buzz, cheer</label>
       <div class="full"><button id="test" type="button">Test sounds</button></div>
+      <div class="full pinrow"><span>Grown-up PIN: <b id="pin-state">not set</b><br><small style="font-weight:400;color:var(--dim)">Needed to pause a session. With no PIN, Pause is off during sessions.</small></span><button id="pin-set" type="button">Set PIN</button><button id="pin-clear" type="button" hidden>Remove</button></div>
     </div></fieldset>
     <p class="note" style="margin-top:14px">Settings are remembered on this device. The mic listens for 2 seconds at the start to learn how quiet the room is, so press Start before playing.</p>
   </section>
@@ -159,6 +166,16 @@ li em{font-style:normal;color:var(--dim)}
 
   <p class="foot">Prefer the original timer? <a href="./classic/">Open the classic timer</a></p>
 </main>
+
+<div id="pinDlg" class="overlay" hidden>
+  <form class="card" id="pin-form" role="dialog" aria-labelledby="pin-title" autocomplete="off">
+    <h2 id="pin-title">Grown-up PIN</h2>
+    <p id="pin-msg" style="margin:0"></p>
+    <input id="pin-in" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" aria-labelledby="pin-msg">
+    <p id="pin-err" role="alert"></p>
+    <div class="row"><button type="button" id="pin-cancel">Cancel</button><button class="ok" id="pin-ok">OK</button></div>
+  </form>
+</div>
 
 <div id="done" class="overlay" hidden>
   <div class="card" role="dialog" aria-labelledby="d-title">
@@ -409,6 +426,7 @@ function chime(){
 function finish(ok){
   cancelAnimationFrame(raf);
   if(ok)chime();
+  if(pinDone)pinDone(null);   // close a half-typed pause PIN
   closeInputs(ok?2000:0);if(!metOn)unlock();
   const h=store.get('pt-hist',[]);
   h.unshift({d:Date.now(),goal:cfg.goal,prac:Math.round(practiced),stops,pen:penSec,ok});
@@ -436,10 +454,49 @@ $('go').addEventListener('click',async()=>{
   floor=0;
   if(an){st='calib';calib=[];calibEnd=performance.now()+2000;setStatus('Shh… listening to the room','')}
   else{st='run';lastSound=-1e9}
-  $('go').textContent='End session';$('pause').disabled=false;prev=performance.now();loop();
+  pinFails=0;$('go').textContent='End session';$('pause').disabled=!store.get('pt-pin',null);$('pause').title=$('pause').disabled?'Set a grown-up PIN in Settings to allow pausing':'';prev=performance.now();loop();
 });
-$('pause').addEventListener('click',()=>{
-  if(st==='run'){st='hold';$('pause').textContent='Resume';setStatus('Paused by a grown-up','')}
+// grown-up PIN: pausing a running session needs it; resuming never does
+let pinFails=0,pinDone=null;
+async function pinHash(v){try{const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('piano-time:'+v));return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('')}catch(e){return 'plain:'+v}}
+async function pinOk(v){const h=store.get('pt-pin',null);return !!h&&h===await pinHash(v)}
+function askPin(title,text,check){   // resolves with the entered PIN, or null if cancelled
+  $('pin-title').textContent=title;$('pin-msg').textContent=text;$('pin-err').textContent='';$('pin-in').value='';
+  $('pinDlg').hidden=false;$('pin-in').focus();
+  return new Promise(res=>{pinDone=async v=>{
+    if(v!==null&&check){const err=await check(v);if(err){$('pin-err').textContent=err;$('pin-in').value='';$('pin-in').focus();return}}
+    pinDone=null;$('pinDlg').hidden=true;res(v)}});
+}
+$('pin-form').addEventListener('submit',e=>{e.preventDefault();if(pinDone)pinDone($('pin-in').value.trim())});
+$('pin-cancel').addEventListener('click',()=>{if(pinDone)pinDone(null)});
+$('pinDlg').addEventListener('keydown',e=>{if(e.key==='Escape'&&pinDone)pinDone(null)});
+const pinShape=v=>/^[0-9]{4,8}$/.test(v)?'':'Use 4 to 8 digits.';
+const checkOld=async v=>await pinOk(v)?'':'That’s not the current PIN.';
+function pinDraw(){const has=!!store.get('pt-pin',null);$('pin-state').textContent=has?'set':'not set';$('pin-set').textContent=has?'Change PIN':'Set PIN';$('pin-clear').hidden=!has}
+$('pin-set').addEventListener('click',async()=>{
+  if(st!=='idle')return;
+  if(store.get('pt-pin',null)&&await askPin('Change PIN','Enter the current PIN.',checkOld)===null)return;
+  const v=await askPin('New PIN','Choose a 4–8 digit PIN. Keep it from the player!',pinShape);if(v===null)return;
+  if(await askPin('New PIN','Enter it again to confirm.',async x=>x===v?'':'That doesn’t match.')===null)return;
+  store.set('pt-pin',await pinHash(v));pinDraw();
+});
+$('pin-clear').addEventListener('click',async()=>{
+  if(st!=='idle')return;
+  if(await askPin('Remove PIN','Enter the current PIN to remove it.',checkOld)===null)return;
+  try{localStorage.removeItem('pt-pin')}catch(e){}pinDraw();
+});
+pinDraw();
+
+$('pause').addEventListener('click',async()=>{
+  if(st==='run'){
+    if(pinDone||pinFails>=3)return;
+    const v=await askPin('Pause','A grown-up PIN is needed to pause.',async x=>{
+      if(await pinOk(x)){pinFails=0;return ''}
+      if(++pinFails>=3){pinDone&&setTimeout(()=>pinDone(null));return 'Too many tries.'}
+      return 'Not the PIN. '+(3-pinFails)+(3-pinFails===1?' try':' tries')+' left.'});
+    if(v===null){if(pinFails>=3&&st==='run'){$('pause').disabled=true;msg('Too many wrong PINs — Pause is locked for the rest of this session.')}return}
+    if(st!=='run')return;   // session ended or changed while the PIN was being typed
+    st='hold';$('pause').textContent='Resume';setStatus('Paused by a grown-up','')}
   else if(st==='hold'){st='run';begun=false;penalized=false;phase='';lastSound=-1e9;$('pause').textContent='Pause';lastStatus=''}
 });
 $('setBtn').addEventListener('click',()=>{const s=$('settings');s.hidden=!s.hidden;$('setBtn').setAttribute('aria-expanded',String(!s.hidden))});
